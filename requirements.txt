@@ -4,3 +4,5 @@ sqlalchemy[asyncio]
 asyncpg
 pydantic
 pydantic-settings
+passlib[bcrypt]
+python-jose[cryptography]
