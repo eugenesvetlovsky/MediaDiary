@@ -1,0 +1,75 @@
+from typing import Any
+
+from sqlalchemy import select, func
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.enums import MediaType, WatchingStatus
+from app.models import LibraryItem
+
+
+class LibraryRepository:
+
+    @classmethod
+    async def get_user_items(cls,
+                             user_id:int,
+                             media_type: MediaType | None,
+                             status: WatchingStatus | None,
+                             session: AsyncSession,
+                             limit: int = 10,
+                             offset: int  = 0):
+        filters = [LibraryItem.user_id == user_id]
+        if media_type:
+            filters.append(LibraryItem.media_type == media_type)
+        if status:
+            filters.append(LibraryItem.status == status)
+
+        count_stmt = select(func.count()).select_from(LibraryItem).where(*filters)
+        total = (await session.execute(count_stmt)).scalar_one()
+
+        stmt = (
+            select(LibraryItem)
+            .where(*filters)
+            .order_by(LibraryItem.id.desc())
+            .offset(offset)
+            .limit(limit)
+        )
+        result = await session.execute(stmt)
+        items = list(result.scalars().all())
+        return items, total
+
+    @classmethod
+    async def get_ratings_for_catalog_item(cls, catalog_item_id: int, session: AsyncSession):
+        response = select(LibraryItem.rating).where(LibraryItem.catalog_item_id == catalog_item_id,
+                                                    LibraryItem.rating.is_not(None))
+        result = await session.execute(response)
+        return list(result.scalars().all())
+
+    @classmethod
+    async def get_library_item_by_id(cls, item_id: int, session: AsyncSession):
+        response = select(LibraryItem).where(LibraryItem.id == item_id)
+        result = await session.execute(response)
+        item = result.scalar_one_or_none()
+        return item
+
+    @classmethod
+    async def create_library_item(cls, item_data: dict[str, Any], session: AsyncSession):
+        item = LibraryItem(**item_data)
+        session.add(item)
+        await session.commit()
+        await session.refresh(item)
+        return item
+
+    @classmethod
+    async def update_library_item(cls, item: LibraryItem, item_data: dict[str, Any], session: AsyncSession):
+        for field, value in item_data.items():
+            if hasattr(item, field):
+                setattr(item, field, value)
+        await session.commit()
+        await session.refresh(item)
+        return item
+
+    @classmethod
+    async def delete_library_item(cls, item: LibraryItem, session: AsyncSession):
+        await session.delete(item)
+        await session.commit()
+        return {"status": "success"}

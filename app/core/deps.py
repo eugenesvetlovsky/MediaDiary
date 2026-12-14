@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.security import decode_access_token
 from app.db.database import get_db
 from app.models import User
+from app.repositories.user import UserRepository
 
 oauth2scheme =OAuth2PasswordBearer(tokenUrl='/api/v1/auth/login')
 
@@ -22,8 +23,7 @@ async def get_current_user(token: str = Depends(oauth2scheme), session: AsyncSes
     except ValueError:
         raise credentials_exception
 
-    # Будет реализовано в будущем
-    # user = await UserRepository.get_user_by_id(user_id, session)
-    # if user is None:
-    #     raise credentials_exception
-    # return user
+    user = await UserRepository.get_user_by_id(user_id, session)
+    if user is None:
+        raise credentials_exception
+    return user
