@@ -24,6 +24,15 @@ class CatalogListResponseS(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+class CatalogReviewCreateS(BaseModel):
+    review_text: str = Field(..., min_length=1, max_length=5000)
+    rating: int | None = Field(default=None, ge=1, le=10)
+
+
+class CatalogReviewUpdateS(BaseModel):
+    review_text: str | None = Field(default=None, min_length=1, max_length=5000)
+    rating: int | None = Field(default=None, ge=1, le=10)
+
 class CatalogReviewResponseS(BaseModel):
     id: int
     user_id: int

@@ -1,6 +1,6 @@
 from __future__ import annotations
 from typing import TYPE_CHECKING
-from sqlalchemy import ForeignKey, Enum, CheckConstraint
+from sqlalchemy import ForeignKey, Enum, CheckConstraint, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from datetime import datetime, timezone
 from sqlalchemy import DateTime
@@ -20,6 +20,9 @@ class LibraryItem(Base):
             "rating >= 1 AND rating <= 10",
             name="ck_library_items_rating_range",
         ),
+        UniqueConstraint(
+            'user_id', 'catalog_item_id', name='uq_user_catalog_item'
+        )
     )
 
     __tablename__ = 'library_items'

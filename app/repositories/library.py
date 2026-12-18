@@ -60,6 +60,20 @@ class LibraryRepository:
         return item
 
     @classmethod
+    async def get_library_item_by_user_and_catalog_item(
+            cls,
+            user_id: int,
+            catalog_item_id: int,
+            session: AsyncSession,
+    ):
+        stmt = select(LibraryItem).where(
+            (LibraryItem.user_id == user_id)
+            & (LibraryItem.catalog_item_id == catalog_item_id)
+        )
+        result = await session.execute(stmt)
+        return result.scalar_one_or_none()
+
+    @classmethod
     async def update_library_item(cls, item: LibraryItem, item_data: dict[str, Any], session: AsyncSession):
         for field, value in item_data.items():
             if hasattr(item, field):
@@ -73,3 +87,4 @@ class LibraryRepository:
         await session.delete(item)
         await session.commit()
         return {"status": "success"}
+
