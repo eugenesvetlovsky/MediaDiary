@@ -13,11 +13,11 @@ from app.services.catalog import recalculate_catalog_item_stats
 async def get_user_library_items(user_id: int,
                                  session: AsyncSession,
                                  media_type: MediaType | None = None,
-                                 status: WatchingStatus | None = None,
+                                 watching_status: WatchingStatus | None = None,
                                  limit: int = 10,
                                  offset: int = 0) -> LibraryListResponseS:
     items, total = await LibraryRepository.get_user_items(
-        user_id, media_type, status, session, limit, offset
+        user_id, media_type, watching_status, session, limit, offset
     )
     return LibraryListResponseS(
         items=items,
