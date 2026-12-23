@@ -2,7 +2,6 @@ from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.enums import MediaType
-from app.models import User
 from app.repositories import CatalogRepository, UserRepository, LibraryRepository
 from app.schemas import CatalogListResponseS, CatalogReviewResponseS, CatalogItemDetailResponseS, CatalogReviewCreateS, \
     CatalogReviewUpdateS
@@ -72,64 +71,67 @@ async def recalculate_catalog_item_stats(catalog_item_id: int, session: AsyncSes
     session
     )
 
-async def create_review(item_id: int,
-                        user: User,
-                        review_data: CatalogReviewCreateS,
-                        session: AsyncSession):
-    item = await CatalogRepository.get_catalog_item_by_id(item_id, session)
-    if item is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f'Фильм/Сериал с id {item_id} не найден!'
-        )
-    existing_review = await CatalogRepository.get_review_by_item_and_user(item.id, user.id, session)
-    if existing_review is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Вы уже оставили рецензию на этот тайтл",
-        )
-    payload = review_data.model_dump()
-    payload['user_id'] = user.id
-    payload['catalog_item_id'] = item.id
-    payload['author_username'] = user.username
-    review = await CatalogRepository.create_review(payload, session)
-    await recalculate_catalog_item_stats(item.id, session)
-    return review
 
-async def update_review(
-    item_id: int,
-    user: User,
-    review_data: CatalogReviewUpdateS,
-    session: AsyncSession,
-):
-    review = await CatalogRepository.get_review_by_item_and_user(
-        item_id, user.id, session
-    )
+# Временно убрано в процессе разработки
 
-    if review is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Ваша рецензия на этот тайтл не найдена!",
-        )
-
-    update_dict = review_data.model_dump(exclude_unset=True)
-    review = await CatalogRepository.update_review(review, update_dict, session)
-
-    if "rating" in update_dict:
-        await recalculate_catalog_item_stats(item_id, session)
-
-    return review
-
-async def delete_review(item_id: int,
-                        user: User,
-                        session: AsyncSession):
-    review = await CatalogRepository.get_review_by_item_and_user(item_id, user.id, session)
-
-    if review is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Ваша рецензия на этот тайтл не найдена!"
-        )
-
-    await CatalogRepository.delete_review(review, session)
-    await recalculate_catalog_item_stats(item_id, session)
+# async def create_review(item_id: int,
+#                         user: User,
+#                         review_data: CatalogReviewCreateS,
+#                         session: AsyncSession):
+#     item = await CatalogRepository.get_catalog_item_by_id(item_id, session)
+#     if item is None:
+#         raise HTTPException(
+#             status_code=status.HTTP_404_NOT_FOUND,
+#             detail=f'Фильм/Сериал с id {item_id} не найден!'
+#         )
+#     existing_review = await CatalogRepository.get_review_by_item_and_user(item.id, user.id, session)
+#     if existing_review is not None:
+#         raise HTTPException(
+#             status_code=status.HTTP_409_CONFLICT,
+#             detail="Вы уже оставили рецензию на этот тайтл",
+#         )
+#     payload = review_data.model_dump()
+#     payload['user_id'] = user.id
+#     payload['catalog_item_id'] = item.id
+#     payload['author_username'] = user.username
+#     review = await CatalogRepository.create_review(payload, session)
+#     await recalculate_catalog_item_stats(item.id, session)
+#     return review
+#
+# async def update_review(
+#     item_id: int,
+#     user: User,
+#     review_data: CatalogReviewUpdateS,
+#     session: AsyncSession,
+# ):
+#     review = await CatalogRepository.get_review_by_item_and_user(
+#         item_id, user.id, session
+#     )
+#
+#     if review is None:
+#         raise HTTPException(
+#             status_code=status.HTTP_404_NOT_FOUND,
+#             detail="Ваша рецензия на этот тайтл не найдена!",
+#         )
+#
+#     update_dict = review_data.model_dump(exclude_unset=True)
+#     review = await CatalogRepository.update_review(review, update_dict, session)
+#
+#     if "rating" in update_dict:
+#         await recalculate_catalog_item_stats(item_id, session)
+#
+#     return review
+#
+# async def delete_review(item_id: int,
+#                         user: User,
+#                         session: AsyncSession):
+#     review = await CatalogRepository.get_review_by_item_and_user(item_id, user.id, session)
+#
+#     if review is None:
+#         raise HTTPException(
+#             status_code=status.HTTP_404_NOT_FOUND,
+#             detail="Ваша рецензия на этот тайтл не найдена!"
+#         )
+#
+#     await CatalogRepository.delete_review(review, session)
+#     await recalculate_catalog_item_stats(item_id, session)

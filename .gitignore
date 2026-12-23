@@ -13,8 +13,8 @@ env/
 
 # Environment variables & secrets
 .env
-.env.*
-!.env.example
+backend/.env.example
+!backend/.env.example
 
 # SQLite / local DB (если временно будешь использовать локальный файл)
 *.db
