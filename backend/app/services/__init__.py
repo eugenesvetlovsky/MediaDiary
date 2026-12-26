@@ -9,7 +9,10 @@ from app.services.user import update_user_profile, get_public_profile, get_curre
 from app.services.catalog import (
     get_catalog_item_detail,
     get_catalog_items,
-    recalculate_catalog_item_stats
+    recalculate_catalog_item_stats,
+    get_pending_catalog_items,
+    create_catalog_item,
+    moderate_catalog_item
 )
 
 __all__ = [
@@ -25,4 +28,7 @@ __all__ = [
     "create_library_item",
     "update_library_item",
     "delete_library_item",
+    "get_pending_catalog_items",
+    "create_catalog_item",
+    "moderate_catalog_item"
 ]

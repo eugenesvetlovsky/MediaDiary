@@ -30,10 +30,6 @@ class LibraryItem(Base):
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True, unique=True)
     user_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'))
     catalog_item_id: Mapped[int | None] = mapped_column(ForeignKey('catalog_items.id'), nullable=True)
-    media_type: Mapped[MediaType] = mapped_column(Enum(MediaType, name='media_type'), nullable=False)
-    title: Mapped[str] = mapped_column(nullable=False)
-    description: Mapped[str | None] = mapped_column(nullable=True)
-    image_url: Mapped[str | None] = mapped_column(nullable=True)
     status: Mapped[WatchingStatus] = mapped_column(Enum(WatchingStatus, name='watching_status'), nullable=False,
                                                    default=WatchingStatus.PLANNED)
     rating: Mapped[int | None] = mapped_column(nullable=True)
@@ -43,4 +39,4 @@ class LibraryItem(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
     user: Mapped[User] = relationship(back_populates='library_items')
-    catalog_item: Mapped[CatalogItem | None] = relationship(back_populates='library_items')
+    catalog_item: Mapped["CatalogItem"] = relationship("CatalogItem", lazy="joined")

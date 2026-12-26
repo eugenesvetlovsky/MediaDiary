@@ -3,7 +3,7 @@ from typing import Any
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.enums import MediaType
+from app.core.enums import MediaType, CatalogStatus
 from app.models import CatalogItem, CatalogReview
 
 
@@ -13,19 +13,23 @@ class CatalogRepository:
     async def get_catalog_item_by_id(cls, item_id: int, session: AsyncSession):
         response = select(CatalogItem).where(CatalogItem.id == item_id)
         result = await session.execute(response)
-        item = result.scalar_one_or_none()
-        return item
+        return result.scalar_one_or_none()
 
     @classmethod
-    async def get_catalog_items(cls,
-                             media_type: MediaType | None,
-                             search: str | None,
-                             session: AsyncSession,
-                             limit: int = 10,
-                             offset: int  = 0):
+    async def get_catalog_items(
+        cls,
+        media_type: MediaType | None,
+        search: str | None,
+        session: AsyncSession,
+        status: CatalogStatus | None = None,
+        limit: int = 10,
+        offset: int = 0,
+    ):
         filters = []
+        if status:
+            filters.append(CatalogItem.status == status)
         if search:
-            pattern =f'%{search}%'
+            pattern = f"%{search}%"
             filters.append(CatalogItem.normalized_title.ilike(pattern))
         if media_type:
             filters.append(CatalogItem.media_type == media_type)
@@ -53,7 +57,9 @@ class CatalogRepository:
         return item
 
     @classmethod
-    async def update_catalog_item(cls, item: CatalogItem, item_data: dict[str, Any], session: AsyncSession):
+    async def update_catalog_item(
+        cls, item: CatalogItem, item_data: dict[str, Any], session: AsyncSession
+    ):
         for field, value in item_data.items():
             if hasattr(item, field):
                 setattr(item, field, value)
@@ -68,32 +74,35 @@ class CatalogRepository:
         return {"status": "success"}
 
     @classmethod
-    async def get_catalog_item_by_type_and_title(cls,
-                                                 media_type: MediaType,
-                                                 normalized_title: str,
-                                                 session: AsyncSession):
+    async def get_catalog_item_by_type_and_title(
+        cls,
+        media_type: MediaType,
+        normalized_title: str,
+        session: AsyncSession,
+    ):
         response = select(CatalogItem).where(
-            (CatalogItem.media_type == media_type) & (CatalogItem.normalized_title == normalized_title))
+            (CatalogItem.media_type == media_type)
+            & (CatalogItem.normalized_title == normalized_title)
+        )
         result = await session.execute(response)
-        item = result.scalar_one_or_none()
-        return item
+        return result.scalar_one_or_none()
 
     @classmethod
     async def get_reviews_by_item_id(cls, item_id: int, session: AsyncSession):
         response = select(CatalogReview).where(CatalogReview.catalog_item_id == item_id)
         result = await session.execute(response)
-        reviews = result.scalars().all()
-        return reviews
+        return result.scalars().all()
 
     @classmethod
-    async def get_review_by_item_and_user(cls, catalog_item_id: int, user_id: int, session: AsyncSession):
+    async def get_review_by_item_and_user(
+        cls, catalog_item_id: int, user_id: int, session: AsyncSession
+    ):
         response = select(CatalogReview).where(
             (CatalogReview.catalog_item_id == catalog_item_id)
             & (CatalogReview.user_id == user_id)
         )
         result = await session.execute(response)
-        review = result.scalar_one_or_none()
-        return review
+        return result.scalar_one_or_none()
 
     @classmethod
     async def create_review(cls, review_data: dict[str, Any], session: AsyncSession):
@@ -104,7 +113,9 @@ class CatalogRepository:
         return item
 
     @classmethod
-    async def update_review(cls, review: CatalogReview, review_data: dict[str, Any], session: AsyncSession):
+    async def update_review(
+        cls, review: CatalogReview, review_data: dict[str, Any], session: AsyncSession
+    ):
         for field, value in review_data.items():
             if hasattr(review, field):
                 setattr(review, field, value)

@@ -6,6 +6,7 @@ from app.core.security import decode_access_token
 from app.db.database import get_db
 from app.models import User
 from app.repositories.user import UserRepository
+from app.core.enums import UserRole
 
 security = HTTPBearer()
 
@@ -28,3 +29,14 @@ async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(s
     if user is None:
         raise credentials_exception
     return user
+
+
+async def require_admin(
+    current_user: User = Depends(get_current_user),
+) -> User:
+    if current_user.role != UserRole.ADMIN:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Недостаточно прав. Требуется роль администратора.",
+        )
+    return current_user

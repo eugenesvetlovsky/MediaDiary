@@ -1,34 +1,62 @@
 from fastapi import HTTPException, status
-from sqlalchemy.ext.asyncio import AsyncSession
-import re
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.enums import MediaType, WatchingStatus
-from app.models import User
+from app.core.enums import MediaType, WatchingStatus, CatalogStatus
+from app.models import User, LibraryItem, CatalogItem
 from app.repositories import LibraryRepository, CatalogRepository
-from app.schemas import LibraryItemCreateS, LibraryItemUpdateS, LibraryListResponseS
+from app.schemas import (
+    LibraryItemCreateS,
+    LibraryItemUpdateS,
+    LibraryItemResponseS,
+    LibraryListResponseS,
+)
 from app.services.catalog import recalculate_catalog_item_stats
 
 
-async def get_user_library_items(user_id: int,
-                                 session: AsyncSession,
-                                 media_type: MediaType | None = None,
-                                 watching_status: WatchingStatus | None = None,
-                                 limit: int = 10,
-                                 offset: int = 0) -> LibraryListResponseS:
+def _to_library_response(
+    library_item: LibraryItem,
+    catalog_item: CatalogItem,
+) -> LibraryItemResponseS:
+    return LibraryItemResponseS(
+        id=library_item.id,
+        user_id=library_item.user_id,
+        catalog_item_id=catalog_item.id,
+        media_type=catalog_item.media_type,
+        title=catalog_item.title,
+        description=catalog_item.description,
+        image_url=catalog_item.image_url,
+        status=library_item.status,
+        rating=library_item.rating,
+        review_text=library_item.review_text,
+        publish_review=library_item.publish_review,
+        created_at=library_item.created_at,
+        updated_at=library_item.updated_at,
+    )
+
+
+async def get_user_library_items(
+    user_id: int,
+    session: AsyncSession,
+    media_type: MediaType | None = None,
+    watching_status: WatchingStatus | None = None,
+    limit: int = 10,
+    offset: int = 0,
+) -> LibraryListResponseS:
     items, total = await LibraryRepository.get_user_items(
         user_id, media_type, watching_status, session, limit, offset
     )
+    response_items = [
+        _to_library_response(item, item.catalog_item)
+        for item in items
+        if item.catalog_item is not None
+    ]
     return LibraryListResponseS(
-        items=items,
+        items=response_items,
         total=total,
         limit=limit,
         offset=offset,
     )
-
-def normalize_title(title: str) -> str:
-    cleaned = re.sub(r"\s+", " ", title.strip()).lower()
-    return cleaned.replace("ё", "е")
 
 
 async def _sync_library_review(
@@ -69,32 +97,31 @@ async def _sync_library_review(
         await CatalogRepository.delete_review(existing_review, session)
 
 
-async def create_library_item(user: User, data: LibraryItemCreateS, session: AsyncSession):
-    normalized_title = normalize_title(data.title)
-    catalog_item = await CatalogRepository.get_catalog_item_by_type_and_title(
-        data.media_type, normalized_title, session
+async def create_library_item(
+    user: User,
+    data: LibraryItemCreateS,
+    session: AsyncSession,
+) -> LibraryItemResponseS:
+    catalog_item = await CatalogRepository.get_catalog_item_by_id(
+        data.catalog_item_id, session
     )
-
-    if catalog_item is None:
-        catalog_data = {
-            "media_type": data.media_type,
-            "title": re.sub(r"\s+", " ", data.title.strip()),
-            "normalized_title": normalized_title,
-        }
-        catalog_item = await CatalogRepository.create_catalog_item(catalog_data, session)
-    else:
-        existing = await LibraryRepository.get_library_item_by_user_and_catalog_item(
-            user.id, catalog_item.id, session
+    if catalog_item is None or catalog_item.status != CatalogStatus.APPROVED:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Фильм или сериал не найден в общем каталоге!",
         )
-        if existing is not None:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Этот фильм или сериал уже добавлен в вашу библиотеку!",
-            )
+
+    existing = await LibraryRepository.get_library_item_by_user_and_catalog_item(
+        user.id, catalog_item.id, session
+    )
+    if existing is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Этот фильм или сериал уже добавлен в вашу библиотеку!",
+        )
 
     item_dict = data.model_dump()
     item_dict["user_id"] = user.id
-    item_dict["catalog_item_id"] = catalog_item.id
 
     try:
         library_item = await LibraryRepository.create_library_item(item_dict, session)
@@ -118,7 +145,7 @@ async def create_library_item(user: User, data: LibraryItemCreateS, session: Asy
     if data.rating is not None or data.publish_review:
         await recalculate_catalog_item_stats(catalog_item.id, session)
 
-    return library_item
+    return _to_library_response(library_item, catalog_item)
 
 
 async def update_library_item(
@@ -126,7 +153,7 @@ async def update_library_item(
     user: User,
     update_data: LibraryItemUpdateS,
     session: AsyncSession,
-):
+) -> LibraryItemResponseS:
     library_item = await LibraryRepository.get_library_item_by_id(item_id, session)
     if library_item is None:
         raise HTTPException(
@@ -160,7 +187,8 @@ async def update_library_item(
     if catalog_item_id is not None and ("rating" in update_data_dict or should_sync_review):
         await recalculate_catalog_item_stats(catalog_item_id, session)
 
-    return library_item
+    catalog_item = await CatalogRepository.get_catalog_item_by_id(catalog_item_id, session)
+    return _to_library_response(library_item, catalog_item)
 
 
 async def delete_library_item(item_id: int, user: User, session: AsyncSession):

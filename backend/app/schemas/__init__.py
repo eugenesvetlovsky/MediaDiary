@@ -1,7 +1,7 @@
 from app.schemas.auth import LoginRequestS, RegisterRequestS, TokenResponseS
 from app.schemas.catalog import (CatalogItemResponseS, CatalogListResponseS,
                                  CatalogReviewResponseS, CatalogItemDetailResponseS,
-                                 CatalogReviewCreateS, CatalogReviewUpdateS)
+                                 CatalogModerateS, CatalogCreateS)
 from app.schemas.library import (LibraryItemCreateS, LibraryItemUpdateS,
                                  LibraryItemResponseS, LibraryListResponseS)
 from app.schemas.user import PublicUserResponseS, UserResponseS, UserUpdateS
@@ -12,10 +12,10 @@ __all__ = [
     "TokenResponseS",
     "CatalogItemResponseS",
     "CatalogListResponseS",
-    "CatalogReviewCreateS",
-    "CatalogReviewUpdateS",
     "CatalogReviewResponseS",
     "CatalogItemDetailResponseS",
+    "CatalogCreateS",
+    "CatalogModerateS"
     "LibraryItemCreateS",
     "LibraryItemUpdateS",
     "LibraryItemResponseS",

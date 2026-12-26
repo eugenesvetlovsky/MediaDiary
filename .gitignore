@@ -5,6 +5,8 @@ __pycache__/
 *.egg-info/
 .pytest_cache/
 .ruff_cache/
+.coverage
+htmlcov/
 
 # Virtual environments
 .venv/
@@ -13,10 +15,30 @@ env/
 
 # Environment variables & secrets
 .env
-backend/.env.example
+.env.*
+backend/.env*
+frontend/.env*
 !backend/.env.example
+!frontend/.env.example
 
-# SQLite / local DB (если временно будешь использовать локальный файл)
+# Node / React / Vite
+node_modules/
+dist/
+dist-ssr/
+build/
+*.local
+.eslintcache
+.vite/
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+logs/
+*.log
+
+# SQLite / local DB
 *.db
 *.sqlite3
 
@@ -24,3 +46,4 @@ backend/.env.example
 .vscode/
 .idea/
 .DS_Store
+Thumbs.db

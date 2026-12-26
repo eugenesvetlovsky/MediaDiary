@@ -1,26 +1,64 @@
+import re
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.enums import MediaType
+from app.core.enums import MediaType, CatalogStatus, UserRole
+from app.models import User
 from app.repositories import CatalogRepository, UserRepository, LibraryRepository
-from app.schemas import CatalogListResponseS, CatalogReviewResponseS, CatalogItemDetailResponseS, CatalogReviewCreateS, \
-    CatalogReviewUpdateS
+from app.schemas import (
+    CatalogListResponseS,
+    CatalogReviewResponseS,
+    CatalogItemDetailResponseS,
+    CatalogCreateS,
+    CatalogModerateS,
+)
 
 
-async def get_catalog_items(session: AsyncSession,
-                            media_type: MediaType | None = None,
-                            search: str | None = None,
-                            limit: int = 10,
-                            offset: int = 0):
-    items, total = await CatalogRepository.get_catalog_items(media_type, search, session, limit, offset)
+def normalize_title(title: str) -> str:
+    cleaned = re.sub(r"\s+", " ", title.strip()).lower()
+    return cleaned.replace("ё", "е")
+
+
+async def get_catalog_items(
+    session: AsyncSession,
+    media_type: MediaType | None = None,
+    search: str | None = None,
+    limit: int = 10,
+    offset: int = 0,
+):
+    items, total = await CatalogRepository.get_catalog_items(
+        media_type=media_type,
+        search=search,
+        status=CatalogStatus.APPROVED,
+        session=session,
+        limit=limit,
+        offset=offset,
+    )
     return CatalogListResponseS(items=items, total=total, limit=limit, offset=offset)
+
+
+async def get_pending_catalog_items(
+    session: AsyncSession,
+    limit: int = 50,
+    offset: int = 0,
+):
+    items, total = await CatalogRepository.get_catalog_items(
+        media_type=None,
+        search=None,
+        status=CatalogStatus.PENDING,
+        session=session,
+        limit=limit,
+        offset=offset,
+    )
+    return CatalogListResponseS(items=items, total=total, limit=limit, offset=offset)
+
 
 async def get_catalog_item_detail(item_id: int, session: AsyncSession):
     item = await CatalogRepository.get_catalog_item_by_id(item_id, session)
     if item is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f'Фильм/Сериал с id {item_id} не найден!'
+            detail=f"Фильм/Сериал с id {item_id} не найден!",
         )
     reviews = await CatalogRepository.get_reviews_by_item_id(item_id, session)
     review_schemas: list[CatalogReviewResponseS] = []
@@ -34,7 +72,7 @@ async def get_catalog_item_detail(item_id: int, session: AsyncSession):
                 author_username=author_username,
                 rating=review.rating,
                 review_text=review.review_text,
-                created_at=review.created_at
+                created_at=review.created_at,
             )
         )
 
@@ -44,10 +82,67 @@ async def get_catalog_item_detail(item_id: int, session: AsyncSession):
         title=item.title,
         description=item.description,
         image_url=item.image_url,
+        status=item.status,
+        created_by_user_id=item.created_by_user_id,
         avg_rating=item.avg_rating,
         ratings_count=item.ratings_count,
-        reviews=review_schemas
+        reviews=review_schemas,
     )
+
+
+async def create_catalog_item(
+    user: User,
+    data: CatalogCreateS,
+    session: AsyncSession,
+):
+    normalized_title = normalize_title(data.title)
+    existing = await CatalogRepository.get_catalog_item_by_type_and_title(
+        data.media_type, normalized_title, session
+    )
+    if existing is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Такой фильм или сериал уже существует в каталоге или на модерации!",
+        )
+
+    item_status = (
+        CatalogStatus.APPROVED
+        if user.role == UserRole.ADMIN
+        else CatalogStatus.PENDING
+    )
+
+    catalog_data = {
+        "media_type": data.media_type,
+        "title": re.sub(r"\s+", " ", data.title.strip()),
+        "normalized_title": normalized_title,
+        "description": data.description.strip() if data.description else None,
+        "image_url": data.image_url.strip() if data.image_url else None,
+        "status": item_status,
+        "created_by_user_id": user.id,
+    }
+    return await CatalogRepository.create_catalog_item(catalog_data, session)
+
+
+async def moderate_catalog_item(
+    item_id: int,
+    data: CatalogModerateS,
+    session: AsyncSession,
+):
+    item = await CatalogRepository.get_catalog_item_by_id(item_id, session)
+    if item is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Запись с id {item_id} не найдена!",
+        )
+
+    update_dict = data.model_dump(exclude_unset=True)
+    if "title" in update_dict and update_dict["title"] is not None:
+        clean_title = re.sub(r"\s+", " ", update_dict["title"].strip())
+        update_dict["title"] = clean_title
+        update_dict["normalized_title"] = normalize_title(clean_title)
+
+    return await CatalogRepository.update_catalog_item(item, update_dict, session)
+
 
 async def recalculate_catalog_item_stats(catalog_item_id: int, session: AsyncSession):
     item = await CatalogRepository.get_catalog_item_by_id(catalog_item_id, session)
@@ -64,74 +159,9 @@ async def recalculate_catalog_item_stats(catalog_item_id: int, session: AsyncSes
     await CatalogRepository.update_catalog_item(
         item,
         {
-            'reviews_count': reviews_count,
-            'avg_rating': avg_rating,
-            'ratings_count': ratings_count
+            "reviews_count": reviews_count,
+            "avg_rating": avg_rating,
+            "ratings_count": ratings_count,
         },
-    session
+        session,
     )
-
-
-# Временно убрано в процессе разработки
-
-# async def create_review(item_id: int,
-#                         user: User,
-#                         review_data: CatalogReviewCreateS,
-#                         session: AsyncSession):
-#     item = await CatalogRepository.get_catalog_item_by_id(item_id, session)
-#     if item is None:
-#         raise HTTPException(
-#             status_code=status.HTTP_404_NOT_FOUND,
-#             detail=f'Фильм/Сериал с id {item_id} не найден!'
-#         )
-#     existing_review = await CatalogRepository.get_review_by_item_and_user(item.id, user.id, session)
-#     if existing_review is not None:
-#         raise HTTPException(
-#             status_code=status.HTTP_409_CONFLICT,
-#             detail="Вы уже оставили рецензию на этот тайтл",
-#         )
-#     payload = review_data.model_dump()
-#     payload['user_id'] = user.id
-#     payload['catalog_item_id'] = item.id
-#     payload['author_username'] = user.username
-#     review = await CatalogRepository.create_review(payload, session)
-#     await recalculate_catalog_item_stats(item.id, session)
-#     return review
-#
-# async def update_review(
-#     item_id: int,
-#     user: User,
-#     review_data: CatalogReviewUpdateS,
-#     session: AsyncSession,
-# ):
-#     review = await CatalogRepository.get_review_by_item_and_user(
-#         item_id, user.id, session
-#     )
-#
-#     if review is None:
-#         raise HTTPException(
-#             status_code=status.HTTP_404_NOT_FOUND,
-#             detail="Ваша рецензия на этот тайтл не найдена!",
-#         )
-#
-#     update_dict = review_data.model_dump(exclude_unset=True)
-#     review = await CatalogRepository.update_review(review, update_dict, session)
-#
-#     if "rating" in update_dict:
-#         await recalculate_catalog_item_stats(item_id, session)
-#
-#     return review
-#
-# async def delete_review(item_id: int,
-#                         user: User,
-#                         session: AsyncSession):
-#     review = await CatalogRepository.get_review_by_item_and_user(item_id, user.id, session)
-#
-#     if review is None:
-#         raise HTTPException(
-#             status_code=status.HTTP_404_NOT_FOUND,
-#             detail="Ваша рецензия на этот тайтл не найдена!"
-#         )
-#
-#     await CatalogRepository.delete_review(review, session)
-#     await recalculate_catalog_item_stats(item_id, session)

@@ -1,12 +1,14 @@
 from __future__ import annotations
+
 from typing import TYPE_CHECKING
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from datetime import datetime, timezone
-from sqlalchemy import DateTime, Enum, UniqueConstraint, ForeignKey
+from sqlalchemy import DateTime, Enum, UniqueConstraint, ForeignKey, String, Text, Enum as SAEnum
 
 from app.core.enums import MediaType
 from app.db.base import Base
 
+from app.core.enums import CatalogStatus
 
 if TYPE_CHECKING:
     from app.models.user import User
@@ -53,12 +55,24 @@ class CatalogItem(Base):
     media_type: Mapped[MediaType] = mapped_column(Enum(MediaType, name='media_type'), nullable=False)
     normalized_title: Mapped[str] = mapped_column(nullable=False)
     title: Mapped[str] = mapped_column(nullable=False)
-    description: Mapped[str | None] = mapped_column(nullable=True)
-    image_url: Mapped[str | None] = mapped_column(nullable=True)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    image_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    status: Mapped[CatalogStatus] = mapped_column(
+        SAEnum(CatalogStatus, name="catalog_status"),
+        default=CatalogStatus.PENDING,
+        server_default=CatalogStatus.PENDING.value,
+        nullable=False,
+    )
+    created_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
     avg_rating: Mapped[float | None] = mapped_column(nullable=True)
     ratings_count: Mapped[int] = mapped_column(nullable=False, default=0)
     reviews_count: Mapped[int] = mapped_column(nullable=False, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+
 
     library_items: Mapped[list[LibraryItem]] = relationship(
         back_populates="catalog_item"
